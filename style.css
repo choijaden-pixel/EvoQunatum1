@@ -460,7 +460,7 @@ main {
     border-radius: 24px;
     padding: 3rem;
     width: 100%;
-    max-width: 800px;
+    max-width: 1200px; /* Increased from 800px to fit 9 columns */
     box-shadow: 0 20px 50px rgba(0,0,0,0.1);
 }
 
@@ -475,7 +475,7 @@ main {
     background: #fff;
     border-radius: 12px;
     border: 1px solid var(--panel-border);
-    overflow: hidden;
+    overflow-x: auto; /* Changed from hidden to auto to allow horizontal scrolling */
 }
 
 .admin-table {
