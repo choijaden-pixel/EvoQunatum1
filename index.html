@@ -43,7 +43,8 @@
             </header>
             
             <div class="admin-controls">
-                <select id="codeDuration" class="br-input">
+                <input type="number" id="customDuration" class="br-input" placeholder="유효시간 직접입력 (시간 단위)" style="max-width:250px;">
+                <select id="codeDuration" class="br-input" style="max-width:150px;">
                     <option value="1">1 Hour (1시간)</option>
                     <option value="12">12 Hours (12시간)</option>
                     <option value="24">24 Hours (1일)</option>
@@ -85,7 +86,13 @@
                     <h1 class="premium-title">QUANTUM AI PREDICTOR</h1>
                     <p class="subtitle">PREMIUM BACCARAT VIP ENGINE V5.0</p>
                 </div>
-                <button class="btn-outline btn-small" onclick="logout()">LOGOUT</button>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <div style="text-align: right; font-family: var(--font-heading);">
+                        <div style="font-size: 0.75rem; color: var(--text-secondary);">REMAINING TIME</div>
+                        <div id="sessionTimer" style="font-size: 1.2rem; color: #ff3b30; font-weight: bold;">--:--:--</div>
+                    </div>
+                    <button class="btn-outline btn-small" onclick="logout()">LOGOUT</button>
+                </div>
             </header>
 
             <!-- Bankroll Dashboard -->

@@ -88,12 +88,30 @@ function attemptLogin() {
     
     // Start session timer to auto-kick when expired
     if (activeSessionInterval) clearInterval(activeSessionInterval);
+    
+    const timerEl = document.getElementById('sessionTimer');
+    
     activeSessionInterval = setInterval(() => {
-        if (new Date().getTime() > codeObj.expiresAt) {
+        const nowMs = new Date().getTime();
+        if (nowMs > codeObj.expiresAt) {
             alert('이용 기간이 만료되었습니다. 메인 화면으로 이동합니다.');
             logout();
+            return;
         }
-    }, 60000); // Check every minute
+
+        if (codeObj.durationHours > 10000) {
+            timerEl.textContent = "UNLIMITED";
+            timerEl.style.color = "#34c759"; // Green
+        } else {
+            const diffSec = Math.floor((codeObj.expiresAt - nowMs) / 1000);
+            const h = Math.floor(diffSec / 3600);
+            const m = Math.floor((diffSec % 3600) / 60);
+            const s = diffSec % 60;
+            timerEl.textContent = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            if (h < 1) timerEl.style.color = "#ff3b30"; // Red if < 1 hour
+            else timerEl.style.color = "var(--text-primary)";
+        }
+    }, 1000); // Check every second
 }
 
 // Add enter key listener for login
@@ -110,7 +128,15 @@ function logout() {
 
 // Admin Logic
 function generateCode() {
-    const hours = parseInt(document.getElementById('codeDuration').value, 10);
+    let hours = 1;
+    const customInput = document.getElementById('customDuration').value;
+    
+    if (customInput && !isNaN(parseInt(customInput, 10)) && parseInt(customInput, 10) > 0) {
+        hours = parseInt(customInput, 10);
+    } else {
+        hours = parseInt(document.getElementById('codeDuration').value, 10);
+    }
+
     const code = generateRandomCode();
     
     const now = new Date().getTime();
