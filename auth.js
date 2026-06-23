@@ -104,8 +104,33 @@ function attemptLogin() {
     
     // Setup User Session State
     currentUserCode = inputCode;
-    loginTimestamp = nowMs;
-    window.globalUserHistory = []; // Reset history
+    window.globalUserHistory = []; // Reset local activity history
+
+    // Fetch permanent history from DB to restore stats
+    fetch(`${FIREBASE_DB_URL}/code_history/${currentUserCode}.json`)
+        .then(r => r.json())
+        .then(data => {
+            if (data) {
+                window.globalUserWins = data.wins || 0;
+                window.globalUserLosses = data.losses || 0;
+                window.globalUserProfit = data.profit || 0;
+                window.globalUserDeficit = data.deficit || 0;
+                loginTimestamp = data.firstLogin || nowMs;
+            } else {
+                window.globalUserWins = 0;
+                window.globalUserLosses = 0;
+                window.globalUserProfit = 0;
+                window.globalUserDeficit = 0;
+                loginTimestamp = nowMs;
+            }
+        })
+        .catch(e => {
+            window.globalUserWins = 0;
+            window.globalUserLosses = 0;
+            window.globalUserProfit = 0;
+            window.globalUserDeficit = 0;
+            loginTimestamp = nowMs;
+        });
     
     // Fetch IP and start heartbeat
     fetch('https://api.ipify.org?format=json')
@@ -175,6 +200,21 @@ function sendHeartbeat() {
         body: JSON.stringify(payload)
     }).catch(e => console.log('Heartbeat failed'));
     
+    // Update Permanent History DB
+    const permPayload = {
+        firstLogin: loginTimestamp,
+        lastActive: new Date().getTime(),
+        wins: window.globalUserWins || 0,
+        losses: window.globalUserLosses || 0,
+        profit: window.globalUserProfit || 0,
+        deficit: window.globalUserDeficit || 0
+    };
+    fetch(`${FIREBASE_DB_URL}/code_history/${currentUserCode}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(permPayload)
+    }).catch(e => console.log('Perm Log failed'));
+
     // Check if kicked by Admin
     fetch(`${FIREBASE_DB_URL}/kicks/${currentUserCode}.json`)
         .then(r => r.json())
@@ -282,7 +322,8 @@ function renderAdminTable() {
 function startAdminMonitor() {
     if (adminMonitorInterval) clearInterval(adminMonitorInterval);
     fetchLiveUsers(); // initial
-    adminMonitorInterval = setInterval(fetchLiveUsers, 2000); // Poll every 2s
+    fetchPermanentHistory(); // initial perm history fetch
+    adminMonitorInterval = setInterval(fetchLiveUsers, 2000); // Poll live users every 2s
 }
 
 function fetchLiveUsers() {
@@ -372,4 +413,76 @@ function kickUser(code) {
     }).then(() => {
         alert("강제 추방 명령이 서버로 전송되었습니다. (약 5초 내 유저 로그아웃 처리됨)");
     }).catch(e => alert("명령 전송 실패"));
+}
+
+// --- ADMIN PERMANENT HISTORY ---
+function fetchPermanentHistory() {
+    fetch(`${FIREBASE_DB_URL}/code_history.json`)
+        .then(r => r.json())
+        .then(data => {
+            renderPermanentHistory(data);
+        })
+        .catch(e => console.log('Perm history fetch failed'));
+}
+
+function renderPermanentHistory(historyData) {
+    const listEl = document.getElementById('permanentUserList');
+    listEl.innerHTML = '';
+    
+    if (!historyData) {
+        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">영구 보존된 내역이 없습니다.</td></tr>`;
+        return;
+    }
+
+    const now = new Date().getTime();
+    let count = 0;
+
+    // Convert to array and sort by last active descending
+    const arr = [];
+    for (let code in historyData) {
+        arr.push({ code: code, ...historyData[code] });
+    }
+    arr.sort((a, b) => b.lastActive - a.lastActive);
+
+    arr.forEach(session => {
+        count++;
+
+        let firstLoginStr = session.firstLogin ? new Date(session.firstLogin).toLocaleString() : 'N/A';
+        let lastActiveStr = session.lastActive ? new Date(session.lastActive).toLocaleString() : 'N/A';
+
+        // Render stats
+        const wins = session.wins || 0;
+        const losses = session.losses || 0;
+        const profit = session.profit || 0;
+        const deficit = session.deficit || 0;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><strong style="color:var(--accent-blue);">${session.code}</strong></td>
+            <td style="font-size:0.85rem;">${firstLoginStr}</td>
+            <td style="font-size:0.85rem;">${lastActiveStr}</td>
+            <td><span style="color:#34c759; font-weight:bold;">${wins}승</span> / <span style="color:#ff3b30; font-weight:bold;">${losses}패</span></td>
+            <td>
+                <div style="color:#34c759; font-weight:bold;">+₩ ${profit.toLocaleString()}</div>
+                <div style="color:#ff3b30; font-weight:bold;">-₩ ${deficit.toLocaleString()}</div>
+            </td>
+            <td><button class="btn-outline btn-small" style="color:#ff3b30; border-color:rgba(255,59,48,0.3);" onclick="deletePermanentHistory('${session.code}')">내역 삭제</button></td>
+        `;
+        listEl.appendChild(tr);
+    });
+
+    if (count === 0) {
+        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">영구 보존된 내역이 없습니다.</td></tr>`;
+    }
+}
+
+function deletePermanentHistory(code) {
+    if(!confirm(`[초토화 경고] 해당 코드(${code})의 영구 보존 내역을 DB에서 완전히 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.`)) return;
+    
+    fetch(`${FIREBASE_DB_URL}/code_history/${code}.json`, {
+        method: 'DELETE'
+    }).then(() => {
+        alert("내역이 영구 삭제되었습니다.");
+        fetchPermanentHistory();
+    }).catch(e => alert("삭제 실패"));
 }

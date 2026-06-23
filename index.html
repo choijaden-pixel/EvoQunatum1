@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
     <div class="background-effects">
@@ -96,6 +96,33 @@
                     </thead>
                     <tbody id="liveUserList">
                         <!-- Live users rendered here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- PERMANENT HISTORY -->
+            <header style="text-align: center; margin-top: 4rem; margin-bottom: 1.5rem;">
+                <h2 class="premium-title" style="font-size: 1.5rem; color: var(--accent-blue);">
+                    <span style="display:inline-block; width:10px; height:10px; background:var(--accent-blue); border-radius:50%; margin-right:8px;"></span>
+                    PERMANENT HISTORY
+                </h2>
+                <p class="subtitle" style="font-size: 0.8rem;">모든 코드의 영구 보존된 총 내역</p>
+                <button class="btn-outline btn-small" style="margin-top: 1rem;" onclick="fetchPermanentHistory()">새로고침 (Refresh)</button>
+            </header>
+            <div class="admin-table-container">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>ACCESS CODE</th>
+                            <th>FIRST LOGIN</th>
+                            <th>LAST ACTIVE</th>
+                            <th>W/L STATS</th>
+                            <th>PROFIT/LOSS</th>
+                            <th>ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody id="permanentUserList">
+                        <!-- Permanent history rendered here -->
                     </tbody>
                 </table>
             </div>
@@ -247,7 +274,7 @@
         </div>
     </div>
 
-    <script src="auth.js"></script>
-    <script src="app.js"></script>
+    <script src="auth.js?v=8"></script>
+    <script src="app.js?v=8"></script>
 </body>
 </html>
