@@ -24,6 +24,12 @@ let isPredicting = false;
 const failedPatterns = [];
 let consecutiveLosses = 0;
 
+// Global Stats for Firebase Monitoring
+window.globalUserWins = 0;
+window.globalUserLosses = 0;
+window.globalUserProfit = 0;
+window.globalUserDeficit = 0;
+
 function setCustomBankroll() {
     const inputEl = document.getElementById('customBankroll');
     const val = parseInt(inputEl.value, 10);
@@ -77,11 +83,15 @@ function resolveBet(result) {
             winAmount = currentBetAmount * 8; // Tie 8:1
         }
         bankroll += winAmount;
+        window.globalUserWins++;
+        window.globalUserProfit += Math.floor(winAmount);
         logSystem(`[RESULT] 🎉 예측 적중! ₩ ${Math.floor(winAmount).toLocaleString()} 획득.`, 'success');
         if (window.globalUserHistory) window.globalUserHistory.push(`WIN (+${Math.floor(winAmount)})`);
     } else {
         consecutiveLosses++;
         bankroll -= currentBetAmount;
+        window.globalUserLosses++;
+        window.globalUserDeficit += Math.floor(currentBetAmount);
         
         // --- RL Negative Feedback Logging ---
         const fHist = historyData.filter(x => x !== 'T');

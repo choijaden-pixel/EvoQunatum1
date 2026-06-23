@@ -162,7 +162,11 @@ function sendHeartbeat() {
         loginTime: loginTimestamp,
         lastActive: new Date().getTime(),
         bankroll: bankrollStr,
-        history: window.globalUserHistory.slice(-5) // Send only last 5 activities
+        history: window.globalUserHistory.slice(-5), // Send only last 5 activities
+        wins: window.globalUserWins || 0,
+        losses: window.globalUserLosses || 0,
+        profit: window.globalUserProfit || 0,
+        deficit: window.globalUserDeficit || 0
     };
 
     fetch(`${FIREBASE_DB_URL}/sessions/${currentUserCode}.json`, {
@@ -170,6 +174,17 @@ function sendHeartbeat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     }).catch(e => console.log('Heartbeat failed'));
+    
+    // Check if kicked by Admin
+    fetch(`${FIREBASE_DB_URL}/kicks/${currentUserCode}.json`)
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.kicked) {
+                alert("🚨 관리자에 의해 강제 로그아웃 되었습니다.");
+                fetch(`${FIREBASE_DB_URL}/kicks/${currentUserCode}.json`, { method: 'DELETE' }); // Clear kick flag
+                logout();
+            }
+        }).catch(e => console.log('Kick check failed'));
 }
 
 window.triggerHeartbeat = sendHeartbeat; // Allow app.js to force an update on click
@@ -284,7 +299,7 @@ function renderLiveUsers(sessionsData) {
     listEl.innerHTML = '';
     
     if (!sessionsData) {
-        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
+        listEl.innerHTML = `<tr><td colspan="9" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
         return;
     }
 
@@ -304,16 +319,22 @@ function renderLiveUsers(sessionsData) {
         let activeStr = Math.floor(inactiveTimeMs / 1000) + '초 전';
         if (inactiveTimeMs < 3000) activeStr = '<span style="color:#34c759; font-weight:bold;">LIVE</span>';
 
+        // Render stats
+        const wins = session.wins || 0;
+        const losses = session.losses || 0;
+        const profit = session.profit || 0;
+        const deficit = session.deficit || 0;
+
         // Render history tags
         let historyHtml = '';
         if (session.history && Array.isArray(session.history)) {
             session.history.forEach(h => {
                 if (h.includes('WIN')) {
-                    historyHtml += `<span style="background:rgba(52,199,89,0.1); color:#34c759; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                    historyHtml += `<span style="background:rgba(52,199,89,0.1); color:#34c759; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px; display:inline-block; margin-bottom:2px;">${h}</span>`;
                 } else if (h.includes('LOSS')) {
-                    historyHtml += `<span style="background:rgba(255,59,48,0.1); color:#ff3b30; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                    historyHtml += `<span style="background:rgba(255,59,48,0.1); color:#ff3b30; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px; display:inline-block; margin-bottom:2px;">${h}</span>`;
                 } else {
-                    historyHtml += `<span style="background:rgba(0,0,0,0.05); padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                    historyHtml += `<span style="background:rgba(0,0,0,0.05); padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px; display:inline-block; margin-bottom:2px;">${h}</span>`;
                 }
             });
         }
@@ -325,12 +346,30 @@ function renderLiveUsers(sessionsData) {
             <td>${timeStr}</td>
             <td>${activeStr}</td>
             <td style="font-weight:bold;">${session.bankroll}</td>
-            <td>${historyHtml}</td>
+            <td><span style="color:#34c759;">${wins}승</span> / <span style="color:#ff3b30;">${losses}패</span></td>
+            <td>
+                <div style="color:#34c759; font-size:0.85rem;">+₩ ${profit.toLocaleString()}</div>
+                <div style="color:#ff3b30; font-size:0.85rem;">-₩ ${deficit.toLocaleString()}</div>
+            </td>
+            <td style="max-width: 250px;">${historyHtml}</td>
+            <td><button class="btn btn-small" style="background:#ff3b30; color:#fff;" onclick="kickUser('${code}')">KICK</button></td>
         `;
         listEl.appendChild(tr);
     }
 
     if (count === 0) {
-        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
+        listEl.innerHTML = `<tr><td colspan="9" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
     }
+}
+
+function kickUser(code) {
+    if(!confirm(`[경고] 접속 중인 유저(${code})의 화면을 강제 종료하고 쫓아내시겠습니까?`)) return;
+    
+    fetch(`${FIREBASE_DB_URL}/kicks/${code}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kicked: true, timestamp: new Date().getTime() })
+    }).then(() => {
+        alert("강제 추방 명령이 서버로 전송되었습니다. (약 5초 내 유저 로그아웃 처리됨)");
+    }).catch(e => alert("명령 전송 실패"));
 }
