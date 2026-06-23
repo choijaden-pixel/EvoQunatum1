@@ -4,7 +4,19 @@
 const ADMIN_SECRET = '1382';
 const APP_SECRET_KEY = 'QUANTUM_EVO_V6_SUPER_SECRET'; // Used for hashing
 const STORAGE_KEY = 'evo_admin_history'; // Only used for Admin UI History, not for validation
+const FIREBASE_DB_URL = 'https://evoquantum-default-rtdb.firebaseio.com';
+
 let activeSessionInterval = null;
+let heartbeatInterval = null;
+let adminMonitorInterval = null;
+
+let currentUserCode = null;
+let currentUserIP = 'Unknown IP';
+let loginTimestamp = null;
+
+// Expose globally for app.js to push win/loss history
+window.globalUserHistory = [];
+window.triggerHeartbeat = null; // Will point to the PUT function
 
 // Simple fast hash function to create a 4-char signature
 function simpleHash(str) {
@@ -54,6 +66,7 @@ function attemptLogin() {
     if (inputCode === ADMIN_SECRET) {
         document.getElementById('accessCodeInput').value = '';
         renderAdminTable();
+        startAdminMonitor(); // Start live tracking
         showView('adminView');
         return;
     }
@@ -88,6 +101,18 @@ function attemptLogin() {
 
     // Success!
     document.getElementById('accessCodeInput').value = '';
+    
+    // Setup User Session State
+    currentUserCode = inputCode;
+    loginTimestamp = nowMs;
+    window.globalUserHistory = []; // Reset history
+    
+    // Fetch IP and start heartbeat
+    fetch('https://api.ipify.org?format=json')
+        .then(r => r.json())
+        .then(data => { currentUserIP = data.ip; startHeartbeat(); })
+        .catch(e => { currentUserIP = 'IP_HIDDEN'; startHeartbeat(); });
+
     showView('predictorView');
     
     // Start session timer to auto-kick and update UI
@@ -118,12 +143,46 @@ function attemptLogin() {
     }, 1000);
 }
 
+// --- FIREBASE REST HEARTBEAT ---
+function startHeartbeat() {
+    if (heartbeatInterval) clearInterval(heartbeatInterval);
+    sendHeartbeat(); // initial send
+    heartbeatInterval = setInterval(sendHeartbeat, 5000); // Every 5 seconds
+}
+
+function sendHeartbeat() {
+    if (!currentUserCode) return;
+    
+    // Fallback to get bankroll from DOM if app.js is not perfectly hooked yet
+    const brEl = document.getElementById('currentBalance');
+    let bankrollStr = brEl ? brEl.textContent : '₩ 0';
+    
+    const payload = {
+        ip: currentUserIP,
+        loginTime: loginTimestamp,
+        lastActive: new Date().getTime(),
+        bankroll: bankrollStr,
+        history: window.globalUserHistory.slice(-5) // Send only last 5 activities
+    };
+
+    fetch(`${FIREBASE_DB_URL}/sessions/${currentUserCode}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    }).catch(e => console.log('Heartbeat failed'));
+}
+
+window.triggerHeartbeat = sendHeartbeat; // Allow app.js to force an update on click
+
 document.getElementById('accessCodeInput').addEventListener('keypress', function (e) {
     if (e.key === 'Enter') attemptLogin();
 });
 
 function logout() {
     if (activeSessionInterval) clearInterval(activeSessionInterval);
+    if (heartbeatInterval) clearInterval(heartbeatInterval);
+    if (adminMonitorInterval) clearInterval(adminMonitorInterval);
+    currentUserCode = null;
     showView('loginView');
 }
 
@@ -202,4 +261,76 @@ function renderAdminTable() {
         `;
         listEl.appendChild(tr);
     });
+}
+
+// --- ADMIN LIVE MONITORING ---
+function startAdminMonitor() {
+    if (adminMonitorInterval) clearInterval(adminMonitorInterval);
+    fetchLiveUsers(); // initial
+    adminMonitorInterval = setInterval(fetchLiveUsers, 2000); // Poll every 2s
+}
+
+function fetchLiveUsers() {
+    fetch(`${FIREBASE_DB_URL}/sessions.json`)
+        .then(r => r.json())
+        .then(data => {
+            renderLiveUsers(data);
+        })
+        .catch(e => console.log('Live monitor fetch failed'));
+}
+
+function renderLiveUsers(sessionsData) {
+    const listEl = document.getElementById('liveUserList');
+    listEl.innerHTML = '';
+    
+    if (!sessionsData) {
+        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
+        return;
+    }
+
+    const now = new Date().getTime();
+    let count = 0;
+
+    for (let code in sessionsData) {
+        const session = sessionsData[code];
+        
+        // If last active was more than 30 seconds ago, consider them offline/dead session
+        const inactiveTimeMs = now - session.lastActive;
+        if (inactiveTimeMs > 30000) continue; 
+        
+        count++;
+
+        let timeStr = new Date(session.loginTime).toLocaleTimeString();
+        let activeStr = Math.floor(inactiveTimeMs / 1000) + '초 전';
+        if (inactiveTimeMs < 3000) activeStr = '<span style="color:#34c759; font-weight:bold;">LIVE</span>';
+
+        // Render history tags
+        let historyHtml = '';
+        if (session.history && Array.isArray(session.history)) {
+            session.history.forEach(h => {
+                if (h.includes('WIN')) {
+                    historyHtml += `<span style="background:rgba(52,199,89,0.1); color:#34c759; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                } else if (h.includes('LOSS')) {
+                    historyHtml += `<span style="background:rgba(255,59,48,0.1); color:#ff3b30; padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                } else {
+                    historyHtml += `<span style="background:rgba(0,0,0,0.05); padding:2px 6px; border-radius:4px; font-size:0.75rem; margin-right:4px;">${h}</span>`;
+                }
+            });
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><strong>${code}</strong></td>
+            <td><code style="background:#f5f5f7; padding:2px 6px; border-radius:4px;">${session.ip}</code></td>
+            <td>${timeStr}</td>
+            <td>${activeStr}</td>
+            <td style="font-weight:bold;">${session.bankroll}</td>
+            <td>${historyHtml}</td>
+        `;
+        listEl.appendChild(tr);
+    }
+
+    if (count === 0) {
+        listEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:gray;">접속 중인 유저가 없습니다.</td></tr>`;
+    }
 }

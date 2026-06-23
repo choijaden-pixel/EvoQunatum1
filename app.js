@@ -47,6 +47,9 @@ function resetBankroll(amount) {
 function updateBankrollUI() {
     const balEl = document.getElementById('currentBalance');
     if (balEl) balEl.textContent = `₩ ${Math.floor(bankroll).toLocaleString()}`;
+    
+    // Immediately send update to Firebase admin dashboard if available
+    if (window.triggerHeartbeat) window.triggerHeartbeat();
 }
 
 function resolveBet(result) {
@@ -75,6 +78,7 @@ function resolveBet(result) {
         }
         bankroll += winAmount;
         logSystem(`[RESULT] 🎉 예측 적중! ₩ ${Math.floor(winAmount).toLocaleString()} 획득.`, 'success');
+        if (window.globalUserHistory) window.globalUserHistory.push(`WIN (+${Math.floor(winAmount)})`);
     } else {
         consecutiveLosses++;
         bankroll -= currentBetAmount;
@@ -88,6 +92,7 @@ function resolveBet(result) {
         }
 
         logSystem(`[RESULT] ❌ 예측 실패. ₩ ${Math.floor(currentBetAmount).toLocaleString()} 손실. (연속 손실: ${consecutiveLosses}회)`, 'alert');
+        if (window.globalUserHistory) window.globalUserHistory.push(`LOSS (-${Math.floor(currentBetAmount)})`);
     }
     
     currentBetAmount = 0;

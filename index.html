@@ -70,6 +70,33 @@
                     </tbody>
                 </table>
             </div>
+
+            <!-- LIVE USER MONITORING -->
+            <header style="text-align: center; margin-top: 3rem; margin-bottom: 1.5rem;">
+                <h2 class="premium-title" style="font-size: 1.5rem; color: #ff3b30;">
+                    <span style="display:inline-block; width:10px; height:10px; background:#ff3b30; border-radius:50%; margin-right:8px; animation: blink 1s infinite;"></span>
+                    LIVE USER MONITORING
+                </h2>
+                <p class="subtitle" style="font-size: 0.8rem;">실시간 유저 접속 현황 및 자본금 관제탑</p>
+            </header>
+            <div class="admin-table-container">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>ACCESS CODE</th>
+                            <th>IP ADDRESS</th>
+                            <th>LOGIN TIME</th>
+                            <th>LAST ACTIVE</th>
+                            <th>BANKROLL</th>
+                            <th>RECENT ACTIVITY</th>
+                        </tr>
+                    </thead>
+                    <tbody id="liveUserList">
+                        <!-- Live users rendered here -->
+                    </tbody>
+                </table>
+            </div>
+
             <div style="text-align: center; margin-top: 2rem;">
                 <button class="btn-outline" onclick="logout()">LOGOUT</button>
             </div>
