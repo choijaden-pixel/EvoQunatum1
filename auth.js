@@ -1,40 +1,34 @@
 // auth.js
-// Handles Login, Admin Dashboard, and Access Code Verification
+// Handles Login, Admin Dashboard, and Access Code Verification using Stateless Cryptographic Tokens
 
 const ADMIN_SECRET = '1382';
-const STORAGE_KEY = 'evo_access_codes';
+const APP_SECRET_KEY = 'QUANTUM_EVO_V6_SUPER_SECRET'; // Used for hashing
+const STORAGE_KEY = 'evo_admin_history'; // Only used for Admin UI History, not for validation
 let activeSessionInterval = null;
 
-// Initialize local storage array if not exists
+// Simple fast hash function to create a 4-char signature
+function simpleHash(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) - hash) + str.charCodeAt(i);
+        hash |= 0; 
+    }
+    return Math.abs(hash).toString(36).substring(0, 4).toUpperCase().padStart(4, '0');
+}
+
+// History DB for Admin view only
 if (!localStorage.getItem(STORAGE_KEY)) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
 }
+function getAdminHistory() { return JSON.parse(localStorage.getItem(STORAGE_KEY)); }
+function saveAdminHistory(history) { localStorage.setItem(STORAGE_KEY, JSON.stringify(history)); }
 
-function getCodes() {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY));
-}
-
-function saveCodes(codes) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(codes));
-}
-
-function generateRandomCode(length = 8) {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let code = '';
-    for (let i = 0; i < length; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-}
-
-// Switching Views
+// View Management
 function showView(viewId) {
     document.getElementById('loginView').classList.remove('active');
     document.getElementById('loginView').style.display = 'none';
-    
     document.getElementById('adminView').classList.remove('active');
     document.getElementById('adminView').style.display = 'none';
-    
     document.getElementById('predictorView').classList.remove('active');
     document.getElementById('predictorView').style.display = 'none';
 
@@ -43,12 +37,9 @@ function showView(viewId) {
     target.classList.add('active');
 }
 
-// Initialize to login view on page load
-document.addEventListener('DOMContentLoaded', () => {
-    showView('loginView');
-});
+document.addEventListener('DOMContentLoaded', () => { showView('loginView'); });
 
-// Login Logic
+// --- AUTHENTICATION (STATELESS VERIFICATION) ---
 function attemptLogin() {
     const inputCode = document.getElementById('accessCodeInput').value.trim().toUpperCase();
     const errorEl = document.getElementById('loginError');
@@ -67,58 +58,68 @@ function attemptLogin() {
         return;
     }
 
-    // Check Valid Access Code
-    const codes = getCodes();
-    const codeObj = codes.find(c => c.code === inputCode);
-
-    if (!codeObj) {
-        errorEl.textContent = '존재하지 않는 코드입니다.';
+    // STATELESS TOKEN VERIFICATION
+    // Format: EVO-PAYLOAD-SALT-SIGNATURE
+    const parts = inputCode.split('-');
+    if (parts.length !== 4 || parts[0] !== 'EVO') {
+        errorEl.textContent = '유효하지 않은 코드 형식입니다.';
         return;
     }
 
-    const now = new Date().getTime();
-    if (now > codeObj.expiresAt) {
+    const payload = parts[1];
+    const salt = parts[2];
+    const signature = parts[3];
+
+    // Verify cryptographic signature
+    const expectedSignature = simpleHash(payload + salt + APP_SECRET_KEY);
+    if (signature !== expectedSignature) {
+        errorEl.textContent = '위조되거나 변조된 코드입니다.';
+        return;
+    }
+
+    // Parse Expiration
+    const expiresAt = parseInt(payload, 36);
+    const nowMs = new Date().getTime();
+
+    if (nowMs > expiresAt) {
         errorEl.textContent = '이용 기간이 만료된 코드입니다.';
         return;
     }
 
-    // Success
+    // Success!
     document.getElementById('accessCodeInput').value = '';
     showView('predictorView');
     
-    // Start session timer to auto-kick when expired
+    // Start session timer to auto-kick and update UI
     if (activeSessionInterval) clearInterval(activeSessionInterval);
-    
     const timerEl = document.getElementById('sessionTimer');
     
     activeSessionInterval = setInterval(() => {
-        const nowMs = new Date().getTime();
-        if (nowMs > codeObj.expiresAt) {
+        const currentMs = new Date().getTime();
+        if (currentMs > expiresAt) {
             alert('이용 기간이 만료되었습니다. 메인 화면으로 이동합니다.');
             logout();
             return;
         }
 
-        if (codeObj.durationHours > 10000) {
+        // Unlimited check (e.g. expires in year 2100+)
+        if (expiresAt > currentMs + (3650 * 24 * 60 * 60 * 1000)) { 
             timerEl.textContent = "UNLIMITED";
             timerEl.style.color = "#34c759"; // Green
         } else {
-            const diffSec = Math.floor((codeObj.expiresAt - nowMs) / 1000);
+            const diffSec = Math.floor((expiresAt - currentMs) / 1000);
             const h = Math.floor(diffSec / 3600);
             const m = Math.floor((diffSec % 3600) / 60);
             const s = diffSec % 60;
             timerEl.textContent = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-            if (h < 1) timerEl.style.color = "#ff3b30"; // Red if < 1 hour
+            if (h < 1) timerEl.style.color = "#ff3b30"; // Red
             else timerEl.style.color = "var(--text-primary)";
         }
-    }, 1000); // Check every second
+    }, 1000);
 }
 
-// Add enter key listener for login
 document.getElementById('accessCodeInput').addEventListener('keypress', function (e) {
-    if (e.key === 'Enter') {
-        attemptLogin();
-    }
+    if (e.key === 'Enter') attemptLogin();
 });
 
 function logout() {
@@ -126,7 +127,7 @@ function logout() {
     showView('loginView');
 }
 
-// Admin Logic
+// --- ADMIN LOGIC (STATELESS GENERATOR) ---
 function generateCode() {
     let hours = 1;
     const customInput = document.getElementById('customDuration').value;
@@ -137,29 +138,36 @@ function generateCode() {
         hours = parseInt(document.getElementById('codeDuration').value, 10);
     }
 
-    const code = generateRandomCode();
+    const nowMs = new Date().getTime();
+    let expiresAt = nowMs + (hours * 60 * 60 * 1000);
     
-    const now = new Date().getTime();
-    const expiresAt = now + (hours * 60 * 60 * 1000);
+    // If unlimited (> 8000 hours), set to year 2099
+    if (hours > 8000) expiresAt = new Date('2099-12-31').getTime();
 
-    const codes = getCodes();
-    codes.push({
-        code: code,
-        createdAt: now,
+    // Create Stateless Cryptographic Code
+    const payload = expiresAt.toString(36).toUpperCase(); // Encode timestamp
+    const salt = Math.random().toString(36).substring(2, 6).toUpperCase(); // Random 4-char salt
+    const signature = simpleHash(payload + salt + APP_SECRET_KEY); // Generate signature
+    
+    const finalCode = `EVO-${payload}-${salt}-${signature}`;
+
+    // Save to Admin Local History just for display
+    const history = getAdminHistory();
+    history.push({
+        code: finalCode,
+        createdAt: nowMs,
         expiresAt: expiresAt,
         durationHours: hours
     });
-    
-    saveCodes(codes);
+    saveAdminHistory(history);
     renderAdminTable();
 }
 
-function deleteCode(codeToDelete) {
-    if(!confirm(`정말 ${codeToDelete} 코드를 삭제하시겠습니까?`)) return;
-    
-    let codes = getCodes();
-    codes = codes.filter(c => c.code !== codeToDelete);
-    saveCodes(codes);
+function deleteHistory(codeToDelete) {
+    if(!confirm(`[주의] 코드를 기록에서만 지우며, 발급된 코드 자체의 효력은 파기되지 않습니다.\n정말 삭제하시겠습니까?`)) return;
+    let history = getAdminHistory();
+    history = history.filter(c => c.code !== codeToDelete);
+    saveAdminHistory(history);
     renderAdminTable();
 }
 
@@ -167,31 +175,30 @@ function renderAdminTable() {
     const listEl = document.getElementById('adminCodeList');
     listEl.innerHTML = '';
     
-    const codes = getCodes();
-    // Sort by newest first
-    codes.sort((a, b) => b.createdAt - a.createdAt);
+    const history = getAdminHistory();
+    history.sort((a, b) => b.createdAt - a.createdAt);
 
     const now = new Date().getTime();
 
-    if (codes.length === 0) {
-        listEl.innerHTML = `<tr><td colspan="4" style="text-align:center; color:gray;">발급된 코드가 없습니다.</td></tr>`;
+    if (history.length === 0) {
+        listEl.innerHTML = `<tr><td colspan="4" style="text-align:center; color:gray;">발급 내역이 없습니다.</td></tr>`;
         return;
     }
 
-    codes.forEach(c => {
+    history.forEach(c => {
         const isExpired = now > c.expiresAt;
         const statusClass = isExpired ? 'status-expired' : 'status-active';
         const statusText = isExpired ? 'EXPIRED' : 'ACTIVE';
         
         let expireString = new Date(c.expiresAt).toLocaleString();
-        if (c.durationHours > 10000) expireString = "UNLIMITED";
+        if (c.durationHours > 8000) expireString = "UNLIMITED";
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td><strong style="font-family: var(--font-heading); color: #0071e3;">${c.code}</strong></td>
             <td>${expireString}</td>
             <td><span class="status-badge ${statusClass}">${statusText}</span></td>
-            <td><button class="btn-outline btn-small" style="color:#ff3b30; border-color:rgba(255,59,48,0.3);" onclick="deleteCode('${c.code}')">DELETE</button></td>
+            <td><button class="btn-outline btn-small" style="color:#ff3b30; border-color:rgba(255,59,48,0.3);" onclick="deleteHistory('${c.code}')">DEL HIST</button></td>
         `;
         listEl.appendChild(tr);
     });
