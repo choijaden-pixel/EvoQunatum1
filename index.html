@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Baccarat AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="background-effects">
+        <div class="glow-orb orb-1"></div>
+        <div class="glow-orb orb-2"></div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1 class="premium-title">QUANTUM AI PREDICTOR</h1>
+            <p class="subtitle">PREMIUM BACCARAT VIP ENGINE V4.0</p>
+        </header>
+
+        <!-- Bankroll Dashboard -->
+        <section class="bankroll-dashboard">
+            <div class="bankroll-info">
+                <span class="br-label">CURRENT BALANCE (현재 자본금)</span>
+                <span class="br-value" id="currentBalance">₩ 1,000,000</span>
+            </div>
+            <div class="bankroll-controls">
+                <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <span style="font-size:0.8rem; color:var(--text-secondary);">충전 설정</span>
+                        <input type="number" id="customBankroll" placeholder="충전 금액 (예: 100000)" class="br-input" />
+                        <button class="btn-outline" onclick="setCustomBankroll()">적용</button>
+                    </div>
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <span style="font-size:0.8rem; color:var(--text-secondary);">수동 베팅액</span>
+                        <input type="number" id="manualBetAmount" placeholder="수동 베팅 금액" class="br-input" style="border-color:#0071e3;" />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <main>
+            <!-- Left Panel: Data & Stats -->
+            <section class="panel-group">
+                <section class="panel history-panel">
+                    <div class="panel-header">
+                        <h2>MAIN BOARD (본매)</h2>
+                        <span class="status-indicator live">LIVE</span>
+                    </div>
+                    <div class="history-grid-container">
+                        <div class="history-grid" id="historyGrid">
+                            <!-- Big Road beads will be injected here -->
+                        </div>
+                    </div>
+                    
+                    <div class="controls">
+                        <button class="btn btn-player" onclick="addHistory('P')" title="단축키: P 또는 1">
+                            <span class="btn-text">PLAYER (P)</span>
+                        </button>
+                        <button class="btn btn-tie" onclick="addHistory('T')" title="단축키: T 또는 2">
+                            <span class="btn-text">TIE (T)</span>
+                        </button>
+                        <button class="btn btn-banker" onclick="addHistory('B')" title="단축키: B 또는 3">
+                            <span class="btn-text">BANKER (B)</span>
+                        </button>
+                    </div>
+                    <div class="secondary-controls">
+                        <button class="btn btn-secondary" onclick="undoHistory()" title="단축키: Z">UNDO LAST (Z)</button>
+                        <button class="btn btn-secondary" onclick="clearHistory()" title="단축키: C">CLEAR SHOE (C)</button>
+                    </div>
+                </section>
+
+                <section class="panel stats-panel">
+                    <div class="panel-header">
+                        <h2>SHOE STATISTICS</h2>
+                        <span class="total-hands" id="totalHandsText">TOTAL: 0</span>
+                    </div>
+                    <div class="stats-container">
+                        <div class="stat-box player-stat">
+                            <span class="stat-label">PLAYER</span>
+                            <span class="stat-value" id="statPlayer">0%</span>
+                        </div>
+                        <div class="stat-box tie-stat">
+                            <span class="stat-label">TIE</span>
+                            <span class="stat-value" id="statTie">0%</span>
+                        </div>
+                        <div class="stat-box banker-stat">
+                            <span class="stat-label">BANKER</span>
+                            <span class="stat-value" id="statBanker">0%</span>
+                        </div>
+                    </div>
+                </section>
+            </section>
+
+            <!-- Right Panel: Prediction & Betting -->
+            <section class="panel prediction-panel">
+                <div class="prediction-module">
+                    <div class="radar-container">
+                        <div class="radar" id="radar">
+                            <div class="radar-scan"></div>
+                        </div>
+                        <div class="prediction-result" id="predictionResult">
+                            <span class="waiting-text">AWAITING DATA</span>
+                        </div>
+                    </div>
+                    
+                    <div class="bet-recommendation" id="betRecommendation">
+                        <!-- Bet size will appear here -->
+                    </div>
+
+                    <!-- Win / Loss Resolution Buttons -->
+                    <div class="bet-resolution" id="betResolution" style="display: none;">
+                        <button class="btn-res btn-win" onclick="resolveBet('WIN')">WIN (적중)</button>
+                        <button class="btn-res btn-loss" onclick="resolveBet('LOSS')">LOSS (실패)</button>
+                    </div>
+
+                    <div class="confidence-meter" id="confidenceMeter" style="opacity: 0;">
+                        <div class="meter-label">AI CONFIDENCE / LEARNING STATUS</div>
+                        <div class="meter-bar-container">
+                            <div class="meter-bar" id="meterBar"></div>
+                        </div>
+                        <div class="meter-value" id="meterValue">0%</div>
+                    </div>
+                    
+                    <button class="btn btn-predict" id="predictBtn" onclick="runPrediction()">
+                        <span class="btn-text">INITIALIZE PREDICTION</span>
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <!-- Bottom Panel: Premium AI Console (System Logs) -->
+        <section class="panel log-panel">
+            <div class="panel-header">
+                <h2>DEEP LEARNING SYSTEM LOGS</h2>
+                <button class="btn-outline btn-small" onclick="document.getElementById('systemLogs').innerHTML = ''">CLEAR</button>
+            </div>
+            <div class="system-logs" id="systemLogs"></div>
+        </section>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
